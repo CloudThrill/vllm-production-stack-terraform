@@ -14,7 +14,7 @@ output "cluster_id" {
   value = nebius_mk8s_v1_cluster.k8s.id
 }
 output "cluster_endpoint" {
-  value = try(nebius_mk8s_v1_cluster.k8s.control_plane[0].endpoints[0].public_endpoint[0].address, "private-only")
+  value = try(nebius_mk8s_v1_cluster.k8s.status.control_plane.endpoints.public_endpoint, "private-only")
 }
 
 

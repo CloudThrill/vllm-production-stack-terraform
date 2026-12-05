@@ -39,12 +39,16 @@ resource "kubernetes_secret" "hf_token" {
 #  VLLM helm chart
 ######################
 
-data "template_file" "vllm_values" {
-    count = var.enable_vllm ? 1 : 0
-  template = file( "${path.module}/${var.gpu_vllm_helm_config}" )  # Concatenate path.module and the variable
-  vars = {
-    nginx_ip_hex = local.nginx_ip_hex  # Add this line
-  }
+# Rendered with the built-in templatefile() rather than the deprecated
+# hashicorp/template provider, whose last release (2.2.0) ships no
+# darwin_arm64 build - `terraform init` fails outright on Apple Silicon.
+locals {
+  vllm_values = var.enable_vllm ? templatefile(
+    "${path.module}/${var.gpu_vllm_helm_config}",
+    {
+      nginx_ip_hex = local.nginx_ip_hex
+    }
+  ) : ""
 }
 
 
@@ -58,7 +62,7 @@ resource "helm_release" "vllm_stack" {
   namespace        = kubernetes_namespace.vllm["vllm"].metadata[0].name
   create_namespace = false
 
-  values = [data.template_file.vllm_values[0].rendered]
+  values = [local.vllm_values]
   timeout = 900  # Wait up to 15 minutes for the release to be ready
 
   # Add cleanup settings

@@ -11,13 +11,15 @@
 ###############################################################################
 # 0.  Nebius project & token helpers
 ###############################################################################
-# If project_id is empty we use the CLI profile’s active project
-data "nebius_iam_v1_project" "current" {
+# If project_id is empty we use the CLI profile’s active project.
+# v2, not v1: the Project service v1 API is deprecated and supported only
+# until 2026-12-16. Same `id` attribute, so this is a drop-in swap.
+data "nebius_iam_v2_project" "current" {
   count = var.neb_project_id == "" ? 1 : 0
 }
 
 locals {
-  project_id = var.neb_project_id == "" ? data.nebius_iam_v1_project.current[0].id : var.neb_project_id
+  project_id = var.neb_project_id == "" ? data.nebius_iam_v2_project.current[0].id : var.neb_project_id
 }
 
 ######################

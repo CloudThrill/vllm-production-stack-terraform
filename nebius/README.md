@@ -317,8 +317,7 @@ No modules.
 | nebius_vpc_v1_subnet.k8s | resource |
 | [kubernetes_resources.vllm_ingresses](https://registry.terraform.io/providers/hashicorp/kubernetes/latest/docs/data-sources/resources) | data source |
 | [kubernetes_service.nginx_ingress](https://registry.terraform.io/providers/hashicorp/kubernetes/latest/docs/data-sources/service) | data source |
-| nebius_iam_v1_project.current | data source |
-| [template_file.vllm_values](https://registry.terraform.io/providers/hashicorp/template/latest/docs/data-sources/file) | data source |
+| nebius_iam_v2_project.current | data source |
 
 ## Inputs
 
