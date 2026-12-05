@@ -98,18 +98,20 @@ provider "registry.terraform.io/hashicorp/local" {
   ]
 }
 
-provider "terraform-provider.storage.eu-north1.nebius.cloud/nebius/nebius" {
-  version     = "0.5.311"
-  constraints = ">= 0.5.55"
+provider "registry.terraform.io/nebius/nebius" {
+  version     = "0.6.94"
+  constraints = "~> 0.6"
   hashes = [
-    "h1:IrTuoypcqVIQ7774HmpvUbNqg4cSK2Nitu4FUstn4mI=",
-    "h1:Ong0I+KDn8p5Eqq9NS8ZPpfgn9zZyOtWdYNb76zgkfQ=",
-    "h1:Sq4J2OfTuFwJ9EmWQQlmxs0NvCq21wrcqgIpMDgSVyc=",
-    "h1:U5C+y9tRSEfbkuCYbvngCxzXouctUhCaAUO8ZB0SyDU=",
-    "zh:4af80871f55e400c51f6ab8355eed833e51c427a6110e15f88b22f8b119625d8",
-    "zh:5b86bce8323e2949efb5dc9cea21d8b0a10e30f17b892705fca1d8b6d21c83cd",
-    "zh:80f393af246e902c47d0ec4f408597a59e55ca04e513973a89f16aa53c08a587",
-    "zh:8837e3bc8ebb1fb7a909c11c55b86e8299bf8c976940856751a1e64bd62f3d38",
-    "zh:d5eb1579cd0dc7bee5ab6705f4684c96484f31fd7e8fe5bee03b9a65dff960d3",
+    "h1:2lsZojMLx7utHA30qWLvXQDYgViS8FEZ5ldUK0I59RM=",
+    "h1:P0VgDIH4/8UTN1VJpqW6QMkUYyY+JaKXyjk4D8A8F14=",
+    "h1:joqpRu7mEkrZLTNt7Q/dLM2EGEGvNSijYyNNO9+PcA8=",
+    "h1:tZAB+FMYOzF57E6r60+OQUH/SNItDt3cnH5VhUFSevM=",
+    "zh:15f83faea6f5839c873088600851f46b8115931774d776d9d12e2a6308a10d4d",
+    "zh:1cfaf30de5396ddda178a15b6fec166b73ebde5f58dbb7ba2aeeeef071250c53",
+    "zh:459e4a67936b3a0c96ba66aa0329538e01b1783a2c082edba974df21eb9d916a",
+    "zh:7c4e933ada856037fe4ff986b9df42ebc22fc5207d437362e79631da26c87d7c",
+    "zh:7ef163d34ce34c8950c81764ca7e5a57115758aa8793090d77fadc399110005e",
+    "zh:c851eb4952b271109c1d7405e80daf33d429ff174cd486cad8a54cf6248ac161",
+    "zh:f809ab383cca0a5f83072981c64208cbd7fa67e986a86ee02dd2c82333221e32",
   ]
 }

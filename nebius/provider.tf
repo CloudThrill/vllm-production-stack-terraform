@@ -1,8 +1,11 @@
 terraform {
   required_providers {
+    # The official Terraform registry, not the self-hosted
+    # terraform-provider.storage.eu-north1.nebius.cloud mirror: that one is
+    # the legacy channel and is still on the 0.5.x line.
     nebius = {
-      source  = "terraform-provider.storage.eu-north1.nebius.cloud/nebius/nebius"
-      version = ">= 0.5.55"
+      source  = "nebius/nebius"
+      version = "~> 0.6"
     }
         kubernetes = {
       source  = "hashicorp/kubernetes"

@@ -278,7 +278,7 @@ This stack provides extensive customization options to tailor your deployment:
 | <a name="requirement_kubectl"></a> [kubectl](#requirement\_kubectl) | >= 1.19.0 |
 | <a name="requirement_kubernetes"></a> [kubernetes](#requirement\_kubernetes) | ~> 2.10 |
 | <a name="requirement_local"></a> [local](#requirement\_local) | >= 2.5 |
-| <a name="requirement_nebius"></a> [nebius](#requirement\_nebius) | >= 0.5.55 |
+| <a name="requirement_nebius"></a> [nebius](#requirement\_nebius) | ~> 0.6 |
 
 ## Providers
 
