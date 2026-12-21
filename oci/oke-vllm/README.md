@@ -227,7 +227,7 @@ on a 40 GB+ card set `--max-model-len=40960`.
 <br>
 
 The model PVC is `200Gi` for a 16 GB model because an `oci-bv` volume at the default Balanced level gets 480 KB/s of
-throughput per GB, so its size sets its speed (last table). The compile caches (`VLLM_CACHE_ROOT`,
+throughput per GB, so its size sets its speed; the Hugging Face token makes no difference for a public model (last table). The compile caches (`VLLM_CACHE_ROOT`,
 `TORCHINDUCTOR_CACHE_DIR`, `TRITON_CACHE_DIR`, `CUDA_CACHE_PATH`) live on the same PVC under `/data/cache`, which is what
 makes the restart column possible.
 
@@ -252,10 +252,11 @@ makes the restart column possible.
 | Time per output token (P50 / P99) | — | 37.5 ms / ~50 ms |
 | KV cache in use | — | ~10% |
 
-| Model volume size (`pvcStorage`) | Throughput | Model download | Weight load |
+| Model volume (`pvcStorage`) · HF token | Throughput | Model download | Weight load |
 | --- | ---: | ---: | ---: |
-| `50Gi` | ~24 MB/s | 11m36s | 9m12s |
-| `200Gi` | ~95 MB/s | 3m07s | 2m17s |
+| `50Gi` · anonymous | ~24 MB/s | 11m36s | 9m12s |
+| `200Gi` · with token | ~88 MB/s | 3m07s | 2m17s |
+| `200Gi` · anonymous | ~91 MB/s | 2m51s | — |
 
 </details>
 
