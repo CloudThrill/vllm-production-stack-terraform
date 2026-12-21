@@ -839,8 +839,6 @@ Screenshots: Qwen3-8B on `VM.GPU.A10.1` under the quick-start **Generate load** 
 <br>
 
 - Both vLLM dashboards and the `ServiceMonitor` are configured automatically in Grafana. No manual setup needed.
-- The panels follow the metric names of current vLLM releases (`vllm:kv_cache_usage_perc`, `vllm:inter_token_latency_seconds`,
-  `vllm:prefix_cache_*`). An engine older than the rename shows *No data* on those panels.
 - A single short request barely registers. Run the **Generate load** command from the apply summary to populate running
   requests, token throughput, KV usage and the latency percentiles.
 - **GPU KV Cache Hit Rate** needs prefix caching, which the GPU templates turn on (`enablePrefixCaching: true`).
