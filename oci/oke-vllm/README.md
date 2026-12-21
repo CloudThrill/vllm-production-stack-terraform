@@ -1,58 +1,22 @@
 # 🧑🏼‍🚀 vLLM Production Stack on Oracle Cloud OKE with terraform
 <!-- canvas.md -->
 ```mermaid
-%%{init: {'theme':'base', 'themeVariables':{ 'primaryColor':'#00ff00', 'primaryTextColor':'#0f0f0f', 'primaryBorderColor':'#00ff00','lineColor':'#007700', 'secondaryColor':'#007700', 'tertiaryColor':'#fff'}}}%%
-
-flowchart TD
-    subgraph "Terraform Provision"
-        A[terraform plan] --> B[terraform apply]
-    end
-
-    subgraph "OCI Infrastructure"
-        C[VCN + 3 Subnets<br>IGW / NAT / Service GW] --> D[OKE Enhanced Cluster<br>public API endpoint<br>Flannel overlay]
-        D --> E[GPU Node Pool<br>VM.GPU.A10.1<br>Oracle Linux GPU image<br>drivers pre-baked]
-        D --> F[CPU Node Pool<br>VM.Standard.E5.Flex]
-        G[IAM Dynamic Group<br>+ Compartment Policies] --> H[Cluster Autoscaler<br>OKE add-on]
-        I[NvidiaGpuPlugin<br>OKE add-on] --> E
-    end
-
-    subgraph "Helm Releases"
-        J[NGINX Ingress Controller<br>flexible OCI LB] -->|public IP| K[Let's Encrypt ACME<br>HTTP-01 solver]
-        L[kube-prometheus-stack<br>Grafana + Prometheus] --> M[GPU & vLLM dashboards]
-        N[cert-manager] --> K
-    end
-
-    subgraph "vLLM Production Stack"
-        O[vLLM Helm Chart] --> P[TinyLlama-1.1B / Qwen3-8B Pod]
-        P -->|OpenAI-compatible API| Q[https://vllm-api.ip.nip.io]
-        R[ServiceMonitor<br>prometheus metrics] --> L
-    end
-
-    subgraph "Outputs Terraform"
-        K --> S[ingress_lb_ip<br>nip.io subdomain]
-        L --> T[grafana_url]
-        P --> U[vllm_api_url]
-    end
-
-    %% flow
-    B --> C
-    B --> E
-    B --> F
-    B --> G
-    B --> J
-    B --> L
-    B --> N
-    B --> O
+%%{init: {'theme':'base', 'themeVariables':{ 'primaryColor':'#00ff00', 'primaryTextColor':'#0f0f0f', 'primaryBorderColor':'#00ff00','lineColor':'#007700', 'secondaryColor':'#007700', 'tertiaryColor':'#fff', 'fontSize':'12px'}, 'flowchart':{'nodeSpacing':16, 'rankSpacing':26}}}%%
+flowchart LR
+    TF[terraform apply] --> NET[VCN + subnets] --> OKE[OKE cluster]
+    OKE --> CPU[CPU pool<br>E5.Flex]
+    OKE --> GPU[GPU pool<br>A10 + NVIDIA add-on]
+    CPU --> ADD[NGINX ingress + cert-manager<br>Prometheus + Grafana]
+    GPU --> VLLM[vLLM stack<br>router + Qwen3-8B]
+    ADD --> API[HTTPS API + Grafana<br>nip.io + Let's Encrypt]
+    VLLM --> API
 
     classDef terraform fill:#00ff00,stroke:#007700,color:#000
     classDef helm fill:#00ccff,stroke:#005577,color:#fff
-    classDef user fill:#ff9900,stroke:#cc7700,color:#000
     classDef output fill:#ffcc00,stroke:#cc9900,color:#000
-
-    class A,B terraform
-    class J,L,N,O helm
-    class Q,R user
-    class S,T,U output
+    class TF terraform
+    class ADD,VLLM helm
+    class API output
 ```
 
 ✍🏼 This guide shows how to deploy the **vLLM Production Stack** on **Oracle Cloud Infrastructure Kubernetes Engine (OKE)** with GPU support, leveraging Terraform.
@@ -231,19 +195,27 @@ You can choose to deploy the vLLM production stack on either CPU or GPU using th
 
 ### 🧠 Model templates
 
+Set with `cpu_vllm_helm_config` / `gpu_vllm_helm_config`. GPU mode defaults to the matching
+[`gpu/gpu-tinyllama-light-ingress-oke.tpl`](./config/llm-stack/helm/gpu/gpu-tinyllama-light-ingress-oke.tpl) smoke test —
+point `gpu_vllm_helm_config` at Qwen3-8B for real serving.
+
 | Template | Mode | Model | Notes |
 | -------- | ---- | ----- | ----- |
 | [`cpu/cpu-tinyllama-light-ingress-oke.tpl`](./config/llm-stack/helm/cpu/cpu-tinyllama-light-ingress-oke.tpl) | CPU (default) | TinyLlama 1.1B | Rehearsal profile — ~15 tok/s on `VM.Standard.E5.Flex` |
 | [`gpu/gpu-qwen3-8b-ingress-oke.tpl`](./config/llm-stack/helm/gpu/gpu-qwen3-8b-ingress-oke.tpl) | GPU | Qwen/Qwen3-8B, bf16, 8k context | Fits `VM.GPU.A10.1` — ~30 tok/s per stream, ~210 tok/s at 8 concurrent. See budget and measurements below |
 
-Set with `cpu_vllm_helm_config` / `gpu_vllm_helm_config`. GPU mode defaults to the matching
-[`gpu/gpu-tinyllama-light-ingress-oke.tpl`](./config/llm-stack/helm/gpu/gpu-tinyllama-light-ingress-oke.tpl) smoke test —
-point `gpu_vllm_helm_config` at Qwen3-8B for real serving.
-
 <details><summary><b>Memory budget on <code>VM.GPU.A10.1</code> 👇🏼</b></summary>
 <br>
 
-Qwen3-8B runs at **8k context** (`--max-model-len=8192`) on an A10. Where the 24 GB goes:
+Qwen3-8B runs at **8k context** (`--max-model-len=8192`) on an A10, which leaves room for 2–3 concurrent full-length
+requests and more at shorter prompts. `--enforce-eager` reclaims the ~1–2 GiB held by CUDA graph capture, at some
+throughput cost.
+
+**The 8k cap is an A10 limit, not a model one.** Qwen3-8B's full 40960-token context needs 5.6 GiB of KV cache on top
+of 15.3 GiB of weights — ~21 GiB, which fits an A100 40 GB and is trivial on 48/80 GB. There, set
+`--max-model-len=40960` and drop `--enforce-eager`.
+
+Where the 24 GB goes:
 
 | | GiB |
 | --- | ---: |
@@ -253,23 +225,20 @@ Qwen3-8B runs at **8k context** (`--max-model-len=8192`) on an A10. Where the 24
 | CUDA context + activations + graph capture | ~−2 |
 | **left for the KV cache** (measured: 2.74) | **~3** |
 | one 8192-token sequence @ 144 KiB/token | 1.13 |
-
-That is 2–3 concurrent full-length requests, more at shorter prompts: vLLM reports a KV cache of **19,968 tokens (2.44×
-8192)** on a first start and 27,216 tokens (3.32×) on restarts that reuse the compile cache. `--enforce-eager` reclaims
-the ~1–2 GiB held by CUDA graph capture, at some throughput cost.
-
-**The 8k cap is an A10 limit, not a model one.** Qwen3-8B's full 40960-token context needs 5.6 GiB of KV cache on top
-of 15.3 GiB of weights — ~21 GiB, which fits an A100 40 GB and is trivial on 48/80 GB. There, set
-`--max-model-len=40960` and drop `--enforce-eager`.
+| KV cache vLLM reports on a first start | 19,968 tokens (2.44 × 8192) |
+| KV cache vLLM reports on a restart (compile cache reused) | 27,216 tokens (3.32 × 8192) |
 
 </details>
 
 <details><summary><b>Measured on <code>VM.GPU.A10.1</code> (us-phoenix-1, vLLM v0.31.0) 👇🏼</b></summary>
 <br>
 
-**Cold start** — new cluster, empty volume, nothing cached on the node:
+The model PVC is `200Gi` for a 16 GB model because an `oci-bv` volume at the default Balanced level gets 480 KB/s of
+throughput per GB, so its size sets its speed (last table). The compile caches (`VLLM_CACHE_ROOT`,
+`TORCHINDUCTOR_CACHE_DIR`, `TRITON_CACHE_DIR`, `CUDA_CACHE_PATH`) live on the same PVC under `/data/cache`, which is what
+makes the restart column possible.
 
-| Step | Time |
+| Cold start (new cluster, empty volume, nothing cached) | Time |
 | --- | ---: |
 | Model download, 16.4 GB to the PVC | 3m07s |
 | `vllm/vllm-openai` image pull (~10 GB) | 5m35s |
@@ -277,33 +246,23 @@ of 15.3 GiB of weights — ~21 GiB, which fits an A100 40 GB and is trivial on 4
 | `torch.compile` + CUDA graph capture + warmup | 58s |
 | **`helm_release.vllm_stack`, end to end** | **13m54s** |
 
-**Restart** — same volume, so the model and the compile cache are already there:
-
-| Step | Cold | Restart |
+| Restart (same volume) | Cold | Restart |
 | --- | ---: | ---: |
 | Model download | 3m07s | ~5s (nothing to fetch) |
 | Weight load | 2m17s | 2m44s from disk, 3s when the node still has the files in memory |
 | `torch.compile` | 34s | 0.4s (loaded from `/data/cache`) |
 
-**Serving** — Qwen3-8B, 256-token completions through the public HTTPS endpoint:
-
-| | 1 request | 8 concurrent |
+| Serving (256-token completions, public HTTPS endpoint) | 1 request | 8 concurrent |
 | --- | ---: | ---: |
 | Generation throughput | ~30 tok/s | ~210 tok/s |
 | Time to first token (engine, mean) | ~42 ms | ~98 ms (P99 ~247 ms) |
 | Time per output token (P50 / P99) | — | 37.5 ms / ~50 ms |
 | KV cache in use | — | ~10% |
 
-**Why the model PVC is 200Gi for a 16 GB model.** An `oci-bv` volume at the default Balanced level gets 480 KB/s of
-throughput per GB, so its size sets its speed. The same download and weight load, measured on both sizes:
-
-| `pvcStorage` | Throughput | Model download | Weight load |
+| Model volume size (`pvcStorage`) | Throughput | Model download | Weight load |
 | --- | ---: | ---: | ---: |
 | `50Gi` | ~24 MB/s | 11m36s | 9m12s |
 | `200Gi` | ~95 MB/s | 3m07s | 2m17s |
-
-The compile caches (`VLLM_CACHE_ROOT`, `TORCHINDUCTOR_CACHE_DIR`, `TRITON_CACHE_DIR`, `CUDA_CACHE_PATH`) live on the same
-PVC under `/data/cache`, which is what makes the restart column possible.
 
 </details>
 
@@ -319,15 +278,6 @@ against. Bigger cards are a one-variable change (`gpu_node_shape`).
 `VM.GPU.A100.40G.1` runs Qwen3-8B at its full 40960-token context instead of the A10's 8k cap, but is stocked in far
 fewer ADs — check capacity first. Full list: [OCI Compute shapes reference](https://docs.oracle.com/iaas/Content/Compute/References/computeshapes.htm).
 
-| Shape                    | GPU               | GPU memory | Notes                                                           |
-| ------------------------ | ----------------- | ---------- | --------------------------------------------------------------- |
-| **VM.GPU.A10.1** (default) | 1 × NVIDIA A10 | 24 GB      | Stack default. Qwen3-8B fits at 8k context — see the budget below |
-| **VM.GPU.A10.2**         | 2 × NVIDIA A10    | 24 GB each | Same family, two cards                                          |
-| **VM.GPU.A100.40G.1**    | 1 × NVIDIA A100   | 40 GB      | Qwen3-8B at its full 40960 context. **Stocked in few regions**  |
-| **VM.GPU.A100.80G.1**    | 1 × NVIDIA A100   | 80 GB      | Same, more headroom. **Stocked in few regions**                 |
-| **VM.GPU.L40S.1**        | 1 × NVIDIA L40S   | 48 GB      | Ada, fp8 capable. **Stocked in few regions**                    |
-| **VM.GPU.H100.1**        | 1 × NVIDIA H100   | 80 GB      | Hopper, fp8 capable. **Stocked in few regions**                 |
-
 > [!WARNING]
 > **A valid shape name is not an available shape.** Everything above `VM.GPU.A10.*` is stocked in only a handful of
 > regions and availability domains. Measured across a tenancy subscribed to `ca-toronto-1`, `us-ashburn-1` and
@@ -341,6 +291,16 @@ fewer ADs — check capacity first. Full list: [OCI Compute shapes reference](ht
 > `BM.GPU.L40S.1`, and — despite being common on other clouds — **any L4 or plain L40 shape**. OCI's Ada offering is
 > L40S only. Note the A100 VM naming in particular: `VM.GPU.A100.40G.1` / `VM.GPU.A100.80G.1`, **not** `VM.GPU.A100.1`.
 
+| Shape                    | GPU               | GPU memory | Notes                                                           |
+| ------------------------ | ----------------- | ---------- | --------------------------------------------------------------- |
+| **VM.GPU.A10.1** (default) | 1 × NVIDIA A10 | 24 GB      | Stack default. Qwen3-8B fits at 8k context — see the budget below |
+| **VM.GPU.A10.2**         | 2 × NVIDIA A10    | 24 GB each | Same family, two cards                                          |
+| **VM.GPU.A100.40G.1**    | 1 × NVIDIA A100   | 40 GB      | Qwen3-8B at its full 40960 context. **Stocked in few regions**  |
+| **VM.GPU.A100.80G.1**    | 1 × NVIDIA A100   | 80 GB      | Same, more headroom. **Stocked in few regions**                 |
+| **VM.GPU.L40S.1**        | 1 × NVIDIA L40S   | 48 GB      | Ada, fp8 capable. **Stocked in few regions**                    |
+| **VM.GPU.H100.1**        | 1 × NVIDIA H100   | 80 GB      | Hopper, fp8 capable. **Stocked in few regions**                 |
+
+
 </details>
 
 ## GPU Specifications
@@ -351,8 +311,6 @@ fewer ADs — check capacity first. Full list: [OCI Compute shapes reference](ht
 | **NVIDIA A100 40/80 GB** | 8.0 (Ampere)     | fp16, bf16, tf32           | 7–8B at full context; 80 GB fits far larger     |
 | **NVIDIA L40S 48 GB**  | 8.9 (Ada Lovelace) | fp16, bf16, **fp8**        | 7–8B at full context, or a 13–14B class model   |
 | **NVIDIA H100 80 GB**  | 9.0 (Hopper)       | fp16, bf16, **fp8**        | Highest throughput; 30B class or heavy concurrency |
-
-OCI also lists `VM.GPU3.*` (NVIDIA V100 16 GB, Volta): fp16 only, no bf16, and too small for the Qwen3-8B template — not a target here.
 
 
 ---
@@ -532,14 +490,15 @@ The table above is a subset. All 41 variables are declared in [`variables.tf`](.
 
 ## Outputs
 
+> The per-resource outputs (`cluster_id`, `subnet_cidrs`, `node_images`, `ingress_lb_ip`, …) are kept in
+> [`output.tf`](./output.tf) but commented out, so `apply` prints the summary banner rather than a wall of
+> values. Uncomment any you want to consume from a script.
+
 | Name | Description |
 |------|-------------|
 | <a name="output_vllm_stack_summary"></a> [vllm\_stack\_summary](#output\_vllm\_stack\_summary) | Human-readable deployment summary (region, cluster, node pools, endpoints, quick-start commands) |
 | <a name="output_vllm_api_url"></a> [vllm\_api\_url](#output\_vllm\_api\_url) | The full HTTPS URL for the vLLM API |
 
-> The per-resource outputs (`cluster_id`, `subnet_cidrs`, `node_images`, `ingress_lb_ip`, …) are kept in
-> [`output.tf`](./output.tf) but commented out, so `apply` prints the summary banner rather than a wall of
-> values. Uncomment any you want to consume from a script.
 
 </details>
 
