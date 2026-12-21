@@ -608,7 +608,6 @@ Values in `<...>` are assigned at apply time.
     Apply complete! Resources: 29 added, 0 changed, 0 destroyed.
     Outputs:
 
-    vllm_api_url = "https://vllm-api.<lb-ip-hex>.nip.io/v1"
     vllm_stack_summary = <<EOT
 
       ☁️  ORACLE CLOUD (OKE) × VLLM PRODUCTION STACK 🚀
@@ -821,12 +820,18 @@ Both are provisioned as ConfigMaps labelled `grafana_dashboard=1` and picked up 
 <p align="center">
   <img width="950" alt="vLLM Inference Observability under load: latency, token throughput, scheduler state, cache utilization" src="./docs/images/grafana-gpu-inference-observability-load.webp" />
 </p>
+
+<details><summary><b>More panels: requests, queue time, latency percentiles 👇🏼</b></summary>
+<br>
+
 <p align="center">
   <img width="950" alt="vLLM Inference Observability under load: finish reason, queue time, prefill and decode time" src="./docs/images/grafana-gpu-inference-observability-requests.webp" />
 </p>
 <p align="center">
   <img width="700" alt="Time per output token and time to first token percentiles under load" src="./docs/images/grafana-gpu-latency-percentiles.png" />
 </p>
+
+</details>
 
 Screenshots: Qwen3-8B on `VM.GPU.A10.1` under the quick-start **Generate load** command (200 requests, 8 in parallel).
 
@@ -881,8 +886,17 @@ The block volumes behind the PVCs (model cache, Prometheus, Grafana) are deleted
 Helm prints a warning that the cert-manager CRDs were kept by their resource policy — harmless, the cluster
 is gone with them.
 
-If destroy hangs on the VCN, a load balancer or block volume created by Kubernetes is still attached:
-delete the `ingress-nginx` service / PVCs first (`terraform destroy -target=helm_release.vllm_stack -target=helm_release.kube_prometheus_stack -target=helm_release.nginx_ingress`), then run destroy again.
+<details><summary><b>If destroy hangs on the VCN 👇🏼</b></summary>
+<br>
+
+A load balancer or block volume created by Kubernetes is still attached. Remove the Helm releases first, then run destroy again:
+
+```bash
+terraform destroy -target=helm_release.vllm_stack -target=helm_release.kube_prometheus_stack -target=helm_release.nginx_ingress
+terraform destroy
+```
+
+</details>
 
 ---
 
