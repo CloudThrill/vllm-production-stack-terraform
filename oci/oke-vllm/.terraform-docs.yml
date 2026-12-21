@@ -1,0 +1,21 @@
+# Only the Inputs table is generated from the root module.
+#
+# Requirements / Providers / Modules / Resources in README.md are hand-enriched to
+# also cover the vendored modules under ./modules, which terraform-docs cannot see
+# (it reads the root module only). Do not widen `sections.show` without re-adding
+# those entries by hand afterwards.
+#
+#   terraform-docs .        # refresh the Inputs table in place
+formatter: markdown table
+
+sections:
+  show:
+    - inputs
+
+output:
+  file: README.md
+  mode: inject
+  template: |-
+    <!-- BEGIN_TF_DOCS -->
+    {{ .Content }}
+    <!-- END_TF_DOCS -->

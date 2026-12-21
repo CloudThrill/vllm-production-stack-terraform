@@ -1,0 +1,70 @@
+#!/bin/bash
+################################################################################
+# Notes
+################################################################################
+# This file is an Env template that sets environment variables for the OCI OKE deployment
+# copy and customize the values accordingly (hf_token, grafana_admin_password, compartment,..etc)
+# 1.  cp ./env-vars.template .env-vars
+# 2.  vi .env-vars -- adjust the values as needed and
+# 3. source ./.env-vars
+################################################################################
+# OCI Tenancy / Auth  (values come from ~/.oci/config and the OCI console)
+################################################################################
+export TF_VAR_tenancy_ocid=""       # (required) ocid1.tenancy.oc1..
+export TF_VAR_compartment_ocid=""   # (required) ocid1.compartment.oc1..  - everything is created here
+export TF_VAR_region="ca-toronto-1" # (required) a region where you have GPU limits
+export TF_VAR_oci_profile="DEFAULT" # profile name in ~/.oci/config (used by terraform AND kubectl auth)
+################################################################################
+# OKE Cluster Configuration
+################################################################################
+# ☸️ OKE cluster basics
+export TF_VAR_cluster_name="vllm-oke"   # default: "vllm-oke"
+export TF_VAR_k8s_version="Latest"      # "Latest" or a pinned version, e.g. "v1.36.4" (oci ce cluster-options get --cluster-option-id all)
+# export TF_VAR_node_image_os_version=""  # "" = newest image OKE publishes for the k8s version, or pin e.g. "8"
+################################################################################
+# Cluster / Networking
+################################################################################
+export TF_VAR_vcn_cidr="10.20.0.0/16"
+# export TF_VAR_pods_cidr="10.244.0.0/16"
+# export TF_VAR_service_cidr="10.96.0.0/16"
+# export TF_VAR_api_allowed_cidr="0.0.0.0/0"  # narrow to "<your-ip>/32" to lock down the public API endpoint
+################################################################################
+#  🧠 vLLM  Inference Configuration
+################################################################################
+export TF_VAR_inference_hardware="gpu"   # "cpu" (default) = CPU pool only, cheap rehearsal | "gpu" = adds the GPU pool
+export TF_VAR_enable_vllm="true"
+export TF_VAR_hf_token=""   # Hugging Face token (sensitive)
+export TF_VAR_vllm_image_tag="v0.31.0"   # vllm/vllm-openai image tag (GPU mode)
+export TF_VAR_gpu_vllm_helm_config="config/llm-stack/helm/gpu/gpu-tinyllama-light-ingress-oke.tpl"
+# export TF_VAR_gpu_vllm_helm_config="config/llm-stack/helm/gpu/gpu-qwen3-8b-ingress-oke.tpl"  # Qwen3-8B on one A10
+################################################################################
+# ⚙️ Node pool settings (autoscaled between min and max by the OKE Cluster Autoscaler add-on)
+################################################################################
+export TF_VAR_gpu_node_shape="VM.GPU.A10.1"  # 1x A10 24GB - cheapest single-GPU VM, stack default
+# export TF_VAR_gpu_node_shape="VM.GPU.A100.40G.1"  # 1x A100 40GB - room for Qwen3-8B at full 40960 context
+# export TF_VAR_gpu_node_shape="VM.GPU.L40S.1"  # 1x L40S 48GB - stocked in few regions, check capacity first
+# export TF_VAR_gpu_node_shape="VM.GPU.H100.1"  # 1x H100 80GB - fastest single-GPU VM
+# Each needs its own approved service limit (gpu-a10-count / gpu-l40s-count / gpu-h100-count). See README.
+export TF_VAR_gpu_node_min="1"
+export TF_VAR_gpu_node_max="2"                # cost ceiling - keep within your GPU service limit
+export TF_VAR_gpu_node_ad="0"                # AD number (1-3) that has GPU capacity, 0 = any
+# export TF_VAR_gpu_disk_size_gb="200" # default
+# export TF_VAR_cpu_node_shape="VM.Standard.E5.Flex" # default - EPYC Genoa (Zen 4): has AVX-512 + BF16, which the CPU vLLM image needs
+# export TF_VAR_cpu_node_shape="VM.Standard.E6.Flex" # EPYC Turin (Zen 5), also fine
+# NOTE: E4.Flex (Milan, Zen 3) has NO AVX-512 - on it, set dtype to "float32" in the CPU helm template
+# export TF_VAR_cpu_node_ocpus="4"     # default
+# export TF_VAR_cpu_node_memory_gb="32" # default
+# export TF_VAR_cpu_node_min="1"       # default
+# export TF_VAR_cpu_node_max="3"       # default
+# export TF_VAR_enable_cluster_autoscaler="true" # default
+# export TF_VAR_create_iam_policies="true"       # default - dynamic group + compartment policies for the autoscaler
+################################################################################
+# Addons / Observability
+################################################################################
+export TF_VAR_enable_cert_manager="true" # default: true
+# Grafana admin password is sensitive; override via CI secret or tfvars
+export TF_VAR_grafana_admin_password="admin1234"  # change it
+export TF_VAR_letsencrypt_email="CHANGE-ME@your-domain.tld" # Replace with your email don't use example.com
+################################################################################
+# Optional tags (JSON map)
+# export TF_VAR_tags='{"project":"vllm-production-stack","environment":"production","team":"llmops","application":"ai-inference"}'

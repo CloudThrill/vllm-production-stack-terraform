@@ -1,0 +1,67 @@
+###############################################
+# OCI Tenancy / Auth
+###############################################
+tenancy_ocid     = "" # (required) ocid1.tenancy.oc1..
+compartment_ocid = "" # (required) ocid1.compartment.oc1..
+region           = "ca-toronto-1"
+oci_profile      = "DEFAULT" # profile in ~/.oci/config
+
+###############################################
+# Cluster Settings
+###############################################
+cluster_name = "vllm-oke"
+k8s_version  = "Latest" # or pin, e.g. "v1.36.4"
+# node_image_os_version = "" # "" = newest OKE image, or pin e.g. "8"
+
+###############################################
+# Networking
+###############################################
+vcn_cidr = "10.20.0.0/16"
+# pods_cidr        = "10.244.0.0/16"
+# service_cidr     = "10.96.0.0/16"
+# api_allowed_cidr = "0.0.0.0/0"   # narrow to "<your-ip>/32"
+
+###############################################
+# Node pools (autoscaled between min and max)
+###############################################
+gpu_node_shape = "VM.GPU.A10.1"
+gpu_node_min   = 1
+gpu_node_max   = 2 # cost ceiling
+gpu_node_ad    = 0 # AD number (1-3) that has GPU capacity, 0 = any
+
+# Optional (leave default unless overriding)
+# gpu_disk_size_gb   = 200
+# cpu_node_shape     = "VM.Standard.E4.Flex"
+# cpu_node_ocpus     = 4
+# cpu_node_memory_gb = 32
+# cpu_node_min       = 1
+# cpu_node_max       = 3
+# enable_cluster_autoscaler = true
+# create_iam_policies       = true
+
+###############################################
+# vLLM Stack
+###############################################
+inference_hardware   = "gpu" # "cpu" (default) = CPU pool only | "gpu" = adds the GPU pool
+enable_vllm          = true
+hf_token             = "" # optional for public models, required for gated ones
+vllm_image_tag       = "v0.31.0" # vllm/vllm-openai image tag (GPU mode)
+gpu_vllm_helm_config = "config/llm-stack/helm/gpu/gpu-tinyllama-light-ingress-oke.tpl"
+# gpu_vllm_helm_config = "config/llm-stack/helm/gpu/gpu-qwen3-8b-ingress-oke.tpl" # Qwen3-8B on one A10
+
+###############################################
+# Observability
+###############################################
+enable_cert_manager    = true
+grafana_admin_password = "admin1234" # recommended to override
+letsencrypt_email      = "CHANGE-ME@your-domain.tld"
+
+###############################################
+# Optional tagging
+###############################################
+# tags = {
+#  project     = "vllm-production-stack"
+#  environment = "production"
+#  team        = "llmops"
+#  application = "ai-inference"
+# }
