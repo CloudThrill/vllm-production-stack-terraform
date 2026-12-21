@@ -207,15 +207,8 @@ point `gpu_vllm_helm_config` at Qwen3-8B for real serving.
 <details><summary><b>Memory budget on <code>VM.GPU.A10.1</code> 👇🏼</b></summary>
 <br>
 
-Qwen3-8B runs at **8k context** (`--max-model-len=8192`) on an A10, which leaves room for 2–3 concurrent full-length
-requests and more at shorter prompts. `--enforce-eager` reclaims the ~1–2 GiB held by CUDA graph capture, at some
-throughput cost.
-
-**The 8k cap is an A10 limit, not a model one.** Qwen3-8B's full 40960-token context needs 5.6 GiB of KV cache on top
-of 15.3 GiB of weights — ~21 GiB, which fits an A100 40 GB and is trivial on 48/80 GB. There, set
-`--max-model-len=40960` and drop `--enforce-eager`.
-
-Where the 24 GB goes:
+Qwen3-8B runs at **8k context** on an A10 (2–3 concurrent full-length requests). The cap is the A10's, not the model's:
+on a 40 GB+ card set `--max-model-len=40960`.
 
 | | GiB |
 | --- | ---: |
@@ -275,21 +268,11 @@ against. Bigger cards are a one-variable change (`gpu_node_shape`).
 <details><summary><b>Available VM GPU shapes, and what is actually stocked 👇🏼</b></summary>
 <br>
 
-`VM.GPU.A100.40G.1` runs Qwen3-8B at its full 40960-token context instead of the A10's 8k cap, but is stocked in far
-fewer ADs — check capacity first. Full list: [OCI Compute shapes reference](https://docs.oracle.com/iaas/Content/Compute/References/computeshapes.htm).
+Full list: [OCI Compute shapes reference](https://docs.oracle.com/iaas/Content/Compute/References/computeshapes.htm).
 
 > [!WARNING]
-> **A valid shape name is not an available shape.** Everything above `VM.GPU.A10.*` is stocked in only a handful of
-> regions and availability domains. Measured across a tenancy subscribed to `ca-toronto-1`, `us-ashburn-1` and
-> `us-phoenix-1` (seven ADs): A10 is available in all six US ADs and out of capacity in Toronto; `VM.GPU.A100.40G.1`
-> is available in **one** AD (`US-ASHBURN-AD-1`); `VM.GPU.A100.80G.1` appears only in `PHX-AD-3`, and out of capacity
-> there; L40S and H100 VMs are `HARDWARE_NOT_SUPPORTED` in **all seven**.
-> **Run the capacity check before planning around any of them** (`./scripts/check-gpu-capacity.sh <region>`) — and before filing a limit request, since
-> quota in a region with no hardware is useless.
->
-> **Shape names are easy to get wrong.** These do not exist on OCI at all: `VM.GPU.A100.1`, `VM.GPU.H200.1`,
-> `BM.GPU.L40S.1`, and — despite being common on other clouds — **any L4 or plain L40 shape**. OCI's Ada offering is
-> L40S only. Note the A100 VM naming in particular: `VM.GPU.A100.40G.1` / `VM.GPU.A100.80G.1`, **not** `VM.GPU.A100.1`.
+> Shapes above `VM.GPU.A10.*` are stocked in only a few regions and ADs. Check capacity before picking one:
+> `./scripts/check-gpu-capacity.sh <region>`.
 
 | Shape                    | GPU               | GPU memory | Notes                                                           |
 | ------------------------ | ----------------- | ---------- | --------------------------------------------------------------- |
