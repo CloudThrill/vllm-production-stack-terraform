@@ -334,7 +334,7 @@ fewer ADs — check capacity first. Full list: [OCI Compute shapes reference](ht
 > `us-phoenix-1` (seven ADs): A10 is available in all six US ADs and out of capacity in Toronto; `VM.GPU.A100.40G.1`
 > is available in **one** AD (`US-ASHBURN-AD-1`); `VM.GPU.A100.80G.1` appears only in `PHX-AD-3`, and out of capacity
 > there; L40S and H100 VMs are `HARDWARE_NOT_SUPPORTED` in **all seven**.
-> **Run the capacity check before planning around any of them** (Troubleshooting → *GPU quota & capacity*) — and before filing a limit request, since
+> **Run the capacity check before planning around any of them** (`./scripts/check-gpu-capacity.sh <region>`) — and before filing a limit request, since
 > quota in a region with no hardware is useless.
 >
 > **Shape names are easy to get wrong.** These do not exist on OCI at all: `VM.GPU.A100.1`, `VM.GPU.H200.1`,
@@ -567,7 +567,8 @@ The deployment automatically provisions only the required infrastructure based o
 |                      | **ServiceMonitor + Dashboard** | Scrape `/metrics` endpoint                                    | `enable_vllm = true`         |
 | **6. Exposure**      | **HTTPS endpoint**       | `https://vllm-api.<ip-hex>.nip.io`                                  | `enable_vllm = true`         |
 
-### 💸 Cheap rehearsal first (`inference_hardware = "cpu"`)
+<details><summary><b>💸 Cheap rehearsal first (<code>inference_hardware = "cpu"</code>) 👇🏼</b></summary>
+<br>
 
 Like the AWS / GCP / Azure stacks, this one has a hardware switch. In `cpu` mode no GPU pool and no NVIDIA add-on are created,
 and TinyLlama runs on the vLLM CPU image. Everything else is identical (VCN, cluster, IAM, autoscaler, ingress, TLS, Grafana),
@@ -579,6 +580,8 @@ export TF_VAR_inference_hardware="gpu" && terraform apply   # adds the GPU pool,
 ```
 
 The default is `cpu`, same as those stacks; the templates in this folder set `gpu` explicitly.
+
+</details>
 
 ---
 
@@ -652,16 +655,8 @@ terraform plan
 terraform apply
 ```
 
-```bash
-export KUBECONFIG=$PWD/kubeconfig
-kubectl get nodes -L workload-type
-```
+**Terraform apply output**
 
----
-
-## 🧪 Quick Test
-
-### Terraform apply output
 Example with `inference_hardware="cpu"`, `cluster_name=vllm-oke`, `region=us-phoenix-1`.
 Values in `<...>` are assigned at apply time.
 
@@ -750,12 +745,23 @@ To reprint the summary at any time without the `vllm_stack_summary = <<EOT … E
 terraform output -raw vllm_stack_summary
 ```
 
-> On `inference_hardware="cpu"` the helm release takes ~6 min (model download + engine start); TinyLlama on `VM.Standard.E5.Flex` (4 OCPU) serves at ~95 ms to first token, ~15 tok/s.
+**Check the nodes**
 
-> On `inference_hardware="gpu"` the apply is `Resources: 31 added` (GPU node pool + `NvidiaGpuPlugin` add-on on top of the 29).
-> The banner reports `INFERENCE TARGET : GPU` and the GPU pool with its shape / scaling / image, `└─ GPUs : 1 per node`
-> and `└─ Driver : OKE GPU image (driver + toolkit) + NvidiaGpuPlugin add-on`. With the Qwen3-8B template the vLLM helm
-> release takes ~14 min on a new node — see [Measured on VM.GPU.A10.1](#-model-templates).
+
+```bash
+$ export KUBECONFIG=$PWD/kubeconfig
+$ kubectl get nodes -L workload-type,topology.kubernetes.io/zone
+NAME           STATUS   ROLES   AGE     VERSION   WORKLOAD-TYPE   ZONE
+10.20.14.218   Ready    node    3m12s   v1.37.1   gpu             PHX-AD-3
+10.20.14.219   Ready    node    5m41s   v1.37.1   cpu             PHX-AD-1
+
+$ kubectl get nodes -l workload-type=gpu -o jsonpath='{.items[*].status.allocatable.nvidia\.com/gpu}'
+1
+```
+
+---
+
+## 🧪 Quick Test
 
 The **chat test** streams the answer, then prints one status line. With no `-k`, a `TLS 0` there means the Let's Encrypt
 certificate verified:
@@ -901,7 +907,7 @@ Screenshots: Qwen3-8B on `VM.GPU.A10.1` under the quick-start **Generate load** 
 | Symptom | Likely cause |
 | ------- | ------------ |
 | GPU node pool stuck creating, `Out of host capacity` | No capacity for the shape in that AD. Try another `gpu_node_ad` or region. |
-| `LimitExceeded` on the node pool | GPU service limit is 0. Request an increase — see the GPU quota & capacity fold below. |
+| `LimitExceeded` on the node pool | GPU service limit is 0. Request an increase in Console → Governance → Limits, Quotas and Usage. |
 | `Invalid index` on `oci_core_images ... images[0]` at plan | No OKE image matched and the platform-image fallback found nothing for that shape. Check `oci ce node-pool-options get --node-pool-option-id all` and pin `node_image_os_version`. |
 | `ImagePullBackOff` with `short name mode is enforcing, but image name ... returns ambiguous list` | OKE worker nodes run **CRI-O with `short-name-mode=enforcing`**, which refuses any image reference that is not fully qualified. `python:3.11-slim` still works (CRI-O resolves `library/` images), but `vllm/vllm-openai-cpu` and the chart's default router image `lmcache/lmstack-router` do not. Every image in the `*-oke.tpl` values files is therefore prefixed with `docker.io/`, including an explicit `routerSpec.repository`. Keep that prefix if you swap in another image. |
 | Plan wants to replace the VCN, cluster and everything else, and k8s resources fail with `dial tcp [::1]:80: connect: connection refused` | Oracle **tag defaults** add `Oracle-Tags.CreatedBy/CreatedOn` after creation. Terraform plans to strip them; that pending change makes `vcn_id` unknown, which forces replacement downstream, and the unknown cluster endpoint leaves the k8s providers pointing at localhost. Both `oci` providers set `ignore_defined_tags` for those keys ([provider.tf](./provider.tf)) — keep it. |
@@ -918,92 +924,6 @@ Screenshots: Qwen3-8B on `VM.GPU.A10.1` under the quick-start **Generate load** 
 | `kubectl` unauthorized | The kubeconfig calls `oci ce cluster generate-token --profile <oci_profile>`; check that profile works with `oci iam region list --profile <oci_profile>`. |
 | nip.io rate limit on the certificate request | `429 ... too many certificates already issued for "nip.io"`. Swap the host to `sslip.io` in the vLLM values template. |
 
-<details>
-  <summary><b>🔍 GPU quota &amp; capacity: how to tell "no quota" from "no hardware"</b></summary>
-
-#### GPU service limits
-
-> [!IMPORTANT]
-> **GPU service limits start at 0.** Every GPU shape — `VM.GPU.A10.1` included — needs an approved limit increase
-> before a node pool will launch. Request it in Console → Governance → Limits, Quotas and Usage.
-
-A trap worth knowing: `oci compute shape list` and `oci ce node-pool-options get` are **filtered by your quota**.
-With GPU limits at 0 they return no GPU shapes at all, which looks like "OCI has no GPUs here" and is not.
-The limits catalog is the quota-independent source — this lists every GPU family with a VM variant in a region:
-
-```bash
-oci limits definition list --compartment-id <tenancy-ocid> --service-name compute --all \
-  --query "data[?starts_with(description,'GPUs for') && contains(description,'VM and BM')].{limit:name,description:description}" \
-  --output table
-```
-
-Check your current quota, and whether a pending increase has landed:
-
-```bash
-oci limits value list --compartment-id <tenancy-ocid> --service-name compute --all \
-  --query "data[?name=='gpu-a10-count'||name=='gpu-h100-count'||name=='gpu-l40s-count'].{limit:name,ad:\"availability-domain\",value:value}" \
-  --output table
-```
-
-Ignore `*-reserved-count` / `*-reservable` rows — they default to 1000000000 for every family and are ceilings on
-*capacity reservations*, not launchable quota. The plain `-count` limits are the ones that gate a node pool.
-
-#### Does the shape actually exist here, and is there capacity?
-
-Quota is only half the battle — an approved limit still fails to launch if the region has no free hosts. The
-**capacity report** answers both questions, and unlike the shape APIs it works with zero quota:
-
-`scripts/check-gpu-capacity.sh` wraps this and sweeps every AD in a region for you:
-
-```bash
-./scripts/check-gpu-capacity.sh us-phoenix-1
-```
-
-```text
-SHAPE                  AVAILABILITY DOMAIN        STATUS
-VM.GPU.A10.1           PHX-AD-1                   AVAILABLE
-VM.GPU.A10.2           PHX-AD-1                   OUT_OF_HOST_CAPACITY
-VM.GPU.L40S.1          PHX-AD-1                   HARDWARE_NOT_SUPPORTED
-```
-
-Pass shapes explicitly to check others, and no region to use the one in your OCI profile:
-
-```bash
-./scripts/check-gpu-capacity.sh us-ashburn-1 VM.GPU.A10.1 VM.GPU.L40S.1 VM.GPU.H100.1
-```
-
-The underlying call, if you would rather run it by hand:
-
-```bash
-echo '[{"instanceShape":"VM.GPU.A10.1"}]' > /tmp/shapes.json
-oci compute compute-capacity-report create --compartment-id <tenancy-ocid> \
-  --availability-domain "<AD-name>" --shape-availabilities file:///tmp/shapes.json \
-  --query 'data."shape-availabilities"[].["instance-shape","availability-status"]' --output table
-```
-
-Three statuses, three different problems:
-
-| Status | Meaning | What to do |
-| --- | --- | --- |
-| `AVAILABLE` | shape exists here and has free hosts | request the service limit for this region |
-| `OUT_OF_HOST_CAPACITY` | shape is offered here, but full right now | try another AD, or another region |
-| `HARDWARE_NOT_SUPPORTED` | shape is not stocked in this AD at all | use a different shape or region |
-
-An unrecognized shape name makes the **whole call** return `NotAuthorizedOrNotFound` (404) rather than a per-shape
-status — so a 404 means you mistyped the shape, and any status at all means the name is real. (That is why the
-script queries one shape per call: a single bad name would otherwise hide every valid result.)
-**Service limits are per region**, so an approval in one region does not carry to another — check capacity *before*
-filing the limit request, or you may get quota in a region with no free hosts.
-
-Once a limit goes above 0, the shape and its specs appear here:
-
-```bash
-oci compute shape list --compartment-id <compartment-ocid> --all \
-  --query "data[?contains(shape,'GPU')].{shape:shape,ocpus:ocpus,mem_gb:\"memory-in-gbs\",gpus:gpus,gpu:\"gpu-description\"}" \
-  --output table
-```
-
-</details>
 
 ---
 
@@ -1021,19 +941,6 @@ is gone with them.
 
 If destroy hangs on the VCN, a load balancer or block volume created by Kubernetes is still attached:
 delete the `ingress-nginx` service / PVCs first (`terraform destroy -target=helm_release.vllm_stack -target=helm_release.kube_prometheus_stack -target=helm_release.nginx_ingress`), then run destroy again.
-
----
-
-## 🔭 Not in this version
-
-<details><summary><b>Known gaps and what is planned 👇🏼</b></summary>
-<br>
-
-- **Private API endpoint.** Not just a flag: Terraform's own helm/kubernetes providers must reach the API, so it needs an OCI Bastion port-forwarding session and a two-phase apply. Planned as an opt-in; until then, lock the public endpoint to your IP with `api_allowed_cidr`.
-- **GPU scale-to-zero** (`gpu_node_min = 0`) is not validated.
-- **ingress-nginx** is used for consistency with the other stacks in this repo, but the upstream project has been retired; a Gateway API variant is the natural next step.
-
-</details>
 
 ---
 
