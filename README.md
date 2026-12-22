@@ -32,6 +32,5 @@ Multi-cloud Terraform deployment framework for the vLLM Production Stack — wit
 ---
 **6. Oracle Cloud OKE**
  - See 👉🏻[blog](https://cloudthrill.ai/vllm-production-stack-on-oke-terraform)
- - Code 👉🏻[oci/oke-vllm](./oci/oke-vllm)
- <img width="1536" height="1024" alt="vllm_prod-stack-oke" src="https://github.com/brokedba/brokedba/blob/gh-pages/images/vllm_oke_architecture.png?raw=true" />
+ <img width="1536" height="1024" alt="vllm_prod-stack-oke" src="https://github.com/brokedba/brokedba/blob/gh-pages/images/vllm_prod-stack-terraform-oci.png?raw=true" />
 
